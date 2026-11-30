@@ -518,6 +518,12 @@
       <h2 class="colapsable" data-target="dispo-wrap"><span class="h2-izq"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Disponibilidad</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></h2>
       <div id="dispo-wrap" style="display:none">
       <div id="d-dispo"></div>
+      <button class="btn linea" id="d-dispo-editar" style="margin-top:10px">✏️ Editar disponibilidad</button>
+      <div id="d-dispo-edit-acc" style="display:none;margin-top:12px">
+        <div class="error" id="d-dispo-err"></div>
+        <button class="btn" id="d-dispo-guardar">Guardar cambios</button>
+        <button class="btn linea" id="d-dispo-cancelar" style="margin-top:8px">Cancelar</button>
+      </div>
       </div>
     </div>
 
@@ -2074,10 +2080,8 @@ window.abrirDetalle = async (id) => {
     dato('Próximo pago', actual.proximo_pago ? ATL.fmtFecha(actual.proximo_pago) : '');
 
   const { data: dispo } = await sbClient.from('fichas_disponibilidad').select('*').eq('cliente_id', actual.id).order('dia');
-  $('d-dispo').innerHTML = (dispo || []).map(d =>
-    `<div class="item"><span class="tit">${ATL.DIAS[d.dia - 1]}</span>` +
-    (d.descanso ? '<span class="pill rojo">Descanso</span>' : `<span class="pill verde">${esc(d.tiempo || '—')}</span>`) + '</div>'
-  ).join('');
+  dispoDetalleCache = dispo || [];
+  pintarDispoDetalle();
 
   $('d-tarifa').value = actual.tarifa_mensual || '';
   $('d-proximo-pago').value = actual.proximo_pago || '';
@@ -3045,6 +3049,35 @@ async function cargarQuicesSeguimiento() {
     </div></div><div id="quiz-det-${q.id}"></div>`;
   }).join('') : '<p class="sub">Sin quices de seguimiento completados aún.</p>';
 }
+
+// ===== Editar disponibilidad del cliente =====
+let dispoDetalleCache = [];
+function pintarDispoDetalle() {
+  $('d-dispo').innerHTML = dispoDetalleCache.map(d =>
+    `<div class="item"><span class="tit">${ATL.DIAS[d.dia - 1]}</span>` +
+    (d.descanso ? '<span class="pill rojo">Descanso</span>' : `<span class="pill verde">${esc(d.tiempo || '—')}</span>`) + '</div>'
+  ).join('') || '<p class="sub">Sin registros.</p>';
+  $('d-dispo-editar').style.display = 'block';
+  $('d-dispo-edit-acc').style.display = 'none';
+}
+$('d-dispo-editar').onclick = () => {
+  ATL.dispoEditar($('d-dispo'), dispoDetalleCache);
+  $('d-dispo-editar').style.display = 'none';
+  $('d-dispo-edit-acc').style.display = 'block';
+  $('d-dispo-err').style.display = 'none';
+};
+$('d-dispo-cancelar').onclick = pintarDispoDetalle;
+$('d-dispo-guardar').onclick = async () => {
+  const btn = $('d-dispo-guardar'), err = $('d-dispo-err');
+  err.style.display = 'none';
+  btn.disabled = true; btn.textContent = 'Guardando...';
+  const filas = ATL.dispoLeer($('d-dispo'));
+  const error = await ATL.dispoGuardar(actual.id, filas);
+  btn.disabled = false; btn.textContent = 'Guardar cambios';
+  if (error) { err.textContent = 'No se pudo guardar: ' + error.message; err.style.display = 'block'; return; }
+  dispoDetalleCache = filas;
+  pintarDispoDetalle();
+};
 
 // ===== Onboarding (coach) =====
 const PASOS_ONB = [

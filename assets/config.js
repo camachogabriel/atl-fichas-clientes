@@ -15,6 +15,34 @@ window.ATL = {
 };
 window.sbClient = supabase.createClient(ATL.SUPABASE_URL, ATL.SUPABASE_ANON);
 
+// ===== Editor de disponibilidad semanal (lo usan la app del cliente y el panel del coach) =====
+// Dibuja 7 filas (una por día) con tiempo libre y botón X de "día de descanso".
+ATL.dispoEditar = (cont, filas) => {
+  cont.innerHTML = '';
+  ATL.DIAS.forEach((nombre, i) => {
+    const d = (filas || []).find(x => Number(x.dia) === i + 1) || {};
+    const fila = document.createElement('div');
+    fila.className = 'dia-fila' + (d.descanso ? ' descanso' : '');
+    fila.dataset.dia = i + 1;
+    fila.innerHTML = `<span class="nombre">${nombre}</span>
+      <input type="text" placeholder="Ej: 1 h 30" maxlength="40">
+      <button type="button" class="desc-btn" title="Día de descanso">X</button>`;
+    fila.querySelector('input').value = d.descanso ? '' : (d.tiempo || '');
+    fila.querySelector('.desc-btn').onclick = () => fila.classList.toggle('descanso');
+    cont.appendChild(fila);
+  });
+};
+ATL.dispoLeer = (cont) => [...cont.querySelectorAll('.dia-fila')].map(f => {
+  const descanso = f.classList.contains('descanso');
+  return { dia: Number(f.dataset.dia), descanso, tiempo: descanso ? null : (f.querySelector('input').value.trim() || null) };
+});
+// Guarda los 7 días (crea o actualiza por cliente + día). Devuelve el error, si hay.
+ATL.dispoGuardar = async (clienteId, filas) => {
+  const { error } = await sbClient.from('fichas_disponibilidad')
+    .upsert(filas.map(f => ({ cliente_id: clienteId, ...f })), { onConflict: 'cliente_id,dia' });
+  return error;
+};
+
 ATL.fmtMonto = (m, mon = 'CRC') => (mon === 'USD' ? '$' : '₡') + Number(m).toLocaleString('es-CR');
 ATL.fmtFecha = (f) => f ? new Date(f + 'T12:00:00').toLocaleDateString('es-CR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
 ATL.hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' });

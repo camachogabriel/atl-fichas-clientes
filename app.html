@@ -325,6 +325,13 @@
       <h2 class="colapsable" data-target="p-dispo-wrap"><span class="h2-izq"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Mi disponibilidad</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></h2>
       <div id="p-dispo-wrap" style="display:none">
         <div id="p-dispo"></div>
+        <button class="btn linea" id="p-dispo-editar" style="margin-top:10px">✏️ Editar mi disponibilidad</button>
+        <div id="p-dispo-edit-acc" style="display:none;margin-top:12px">
+          <p class="sub" style="margin-bottom:8px">Escribe el tiempo que tienes libre cada día (ej: 1 h 30) o toca la X para marcarlo como descanso.</p>
+          <div class="error" id="p-dispo-err"></div>
+          <button class="btn" id="p-dispo-guardar">Guardar cambios</button>
+          <button class="btn linea" id="p-dispo-cancelar" style="margin-top:8px">Cancelar</button>
+        </div>
       </div>
     </div>
 
@@ -1272,11 +1279,38 @@ async function pintarDatos() {
     dato('Fecha de pago mensual', cliente.fecha_pago ? 'Día ' + Number(cliente.fecha_pago.slice(8, 10)) + ' de cada mes' : '');
 
   const { data: dispo } = await sbClient.from('fichas_disponibilidad').select('*').eq('cliente_id', cliente.id).order('dia');
-  $('p-dispo').innerHTML = (dispo || []).map(d =>
+  dispoCache = dispo || [];
+  pintarDispoLista();
+}
+
+// ===== Editar mi disponibilidad =====
+let dispoCache = [];
+function pintarDispoLista() {
+  $('p-dispo').innerHTML = dispoCache.map(d =>
     `<div class="item"><span class="tit">${ATL.DIAS[d.dia - 1]}</span>` +
     (d.descanso ? '<span class="pill rojo">Descanso</span>' : `<span class="pill verde">${esc(d.tiempo || '—')}</span>`) + '</div>'
   ).join('') || '<p class="sub">Sin registros.</p>';
+  $('p-dispo-editar').style.display = 'block';
+  $('p-dispo-edit-acc').style.display = 'none';
 }
+$('p-dispo-editar').onclick = () => {
+  ATL.dispoEditar($('p-dispo'), dispoCache);
+  $('p-dispo-editar').style.display = 'none';
+  $('p-dispo-edit-acc').style.display = 'block';
+  $('p-dispo-err').style.display = 'none';
+};
+$('p-dispo-cancelar').onclick = pintarDispoLista;
+$('p-dispo-guardar').onclick = async () => {
+  const btn = $('p-dispo-guardar'), err = $('p-dispo-err');
+  err.style.display = 'none';
+  btn.disabled = true; btn.textContent = 'Guardando...';
+  const filas = ATL.dispoLeer($('p-dispo'));
+  const error = await ATL.dispoGuardar(cliente.id, filas);
+  btn.disabled = false; btn.textContent = 'Guardar cambios';
+  if (error) { err.textContent = 'No se pudo guardar: ' + error.message; err.style.display = 'block'; return; }
+  dispoCache = filas;
+  pintarDispoLista();
+};
 
 // ===== Prueba fisiológica =====
 const ZONAS_DEF = [
