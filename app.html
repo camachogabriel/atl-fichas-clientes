@@ -150,6 +150,8 @@
   .item .det, .dato .k, .cargando, .paso .nom, .mes-grid .dia-cab { color: #8b95a3; }
   .rt-body { background: #121317; }
   .dia-fila .desc-btn { background: #1c1d22; border-color: #33343a; color: #8b95a3; }
+  .dia-fila .mod { background: #1c1d22; border-color: #33343a; color: #8b95a3; }
+  .dia-fila .mod.on { background: rgba(33,181,124,.18); border-color: var(--verde); color: #5fe0aa; }
   .foto-btn { color: #9aa4b2; border-color: #3a3b42; }
   .paso .punto { background: #1c1d22; border-color: #33343a; color: #8b95a3; }
   .paso.hecho .nom, .paso.actual .nom { color: #eef0f2; }
@@ -327,7 +329,7 @@
         <div id="p-dispo"></div>
         <button class="btn linea" id="p-dispo-editar" style="margin-top:10px">✏️ Editar mi disponibilidad</button>
         <div id="p-dispo-edit-acc" style="display:none;margin-top:12px">
-          <p class="sub" style="margin-bottom:8px">Escribe el tiempo que tienes libre cada día (ej: 1 h 30) o toca la X para marcarlo como descanso.</p>
+          <p class="sub" style="margin-bottom:8px">Escribe el tiempo que tienes libre cada día (ej: 1 h 30) o toca la X para marcarlo como descanso. Marca Rodillo y/o Calle según cómo puedas entrenar ese día.</p>
           <div class="error" id="p-dispo-err"></div>
           <button class="btn" id="p-dispo-guardar">Guardar cambios</button>
           <button class="btn linea" id="p-dispo-cancelar" style="margin-top:8px">Cancelar</button>
@@ -1286,10 +1288,7 @@ async function pintarDatos() {
 // ===== Editar mi disponibilidad =====
 let dispoCache = [];
 function pintarDispoLista() {
-  $('p-dispo').innerHTML = dispoCache.map(d =>
-    `<div class="item"><span class="tit">${ATL.DIAS[d.dia - 1]}</span>` +
-    (d.descanso ? '<span class="pill rojo">Descanso</span>' : `<span class="pill verde">${esc(d.tiempo || '—')}</span>`) + '</div>'
-  ).join('') || '<p class="sub">Sin registros.</p>';
+  $('p-dispo').innerHTML = ATL.dispoLista(dispoCache) || '<p class="sub">Sin registros.</p>';
   $('p-dispo-editar').style.display = 'block';
   $('p-dispo-edit-acc').style.display = 'none';
 }

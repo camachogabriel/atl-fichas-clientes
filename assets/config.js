@@ -16,7 +16,7 @@ window.ATL = {
 window.sbClient = supabase.createClient(ATL.SUPABASE_URL, ATL.SUPABASE_ANON);
 
 // ===== Editor de disponibilidad semanal (lo usan la app del cliente y el panel del coach) =====
-// Dibuja 7 filas (una por día) con tiempo libre y botón X de "día de descanso".
+// Dibuja 7 filas (una por día) con tiempo libre, botones Rodillo / Calle (no excluyentes) y X de "día de descanso".
 ATL.dispoEditar = (cont, filas) => {
   cont.innerHTML = '';
   ATL.DIAS.forEach((nombre, i) => {
@@ -26,16 +26,43 @@ ATL.dispoEditar = (cont, filas) => {
     fila.dataset.dia = i + 1;
     fila.innerHTML = `<span class="nombre">${nombre}</span>
       <input type="text" placeholder="Ej: 1 h 30" maxlength="40">
-      <button type="button" class="desc-btn" title="Día de descanso">X</button>`;
+      <button type="button" class="desc-btn" title="Día de descanso">X</button>
+      <div class="mods">
+        <button type="button" class="mod${d.rodillo && !d.descanso ? ' on' : ''}" data-m="rodillo">🚴 Rodillo</button>
+        <button type="button" class="mod${d.calle && !d.descanso ? ' on' : ''}" data-m="calle">🛣️ Calle</button>
+      </div>`;
     fila.querySelector('input').value = d.descanso ? '' : (d.tiempo || '');
     fila.querySelector('.desc-btn').onclick = () => fila.classList.toggle('descanso');
+    fila.querySelectorAll('.mod').forEach(b => { b.onclick = () => b.classList.toggle('on'); });
     cont.appendChild(fila);
   });
 };
 ATL.dispoLeer = (cont) => [...cont.querySelectorAll('.dia-fila')].map(f => {
   const descanso = f.classList.contains('descanso');
-  return { dia: Number(f.dataset.dia), descanso, tiempo: descanso ? null : (f.querySelector('input').value.trim() || null) };
+  const on = (m) => !descanso && f.querySelector(`.mod[data-m="${m}"]`).classList.contains('on');
+  return { dia: Number(f.dataset.dia), descanso, tiempo: descanso ? null : (f.querySelector('input').value.trim() || null), rodillo: on('rodillo'), calle: on('calle') };
 });
+
+// Lista de solo lectura (una fila por día con su tiempo y modalidad)
+ATL.dispoLista = (filas) => {
+  const e = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+  return (filas || []).map(d => {
+    const mods = (d.rodillo ? '<span class="pill gris">🚴 Rodillo</span>' : '') + (d.calle ? '<span class="pill gris">🛣️ Calle</span>' : '');
+    const der = d.descanso ? '<span class="pill rojo">Descanso</span>' : `<span class="pill verde">${e(d.tiempo || '—')}</span>${mods}`;
+    return `<div class="item"><span class="tit">${ATL.DIAS[d.dia - 1]}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${der}</span></div>`;
+  }).join('');
+};
+
+// Resumen en texto: "Lunes: Descanso / Martes: 1 hora, rodillo / Miércoles: 2 horas, rodillo o calle"
+ATL.dispoResumen = (filas) => [...(filas || [])].sort((a, b) => a.dia - b.dia).map(d => {
+  const nombre = ATL.DIAS[d.dia - 1];
+  if (d.descanso) return `${nombre}: Descanso`;
+  let t = String(d.tiempo || '').trim();
+  if (/^\d+([.,]\d+)?$/.test(t)) t += Number(t.replace(',', '.')) === 1 ? ' hora' : ' horas';
+  if (!t) t = 'Sin indicar';
+  const mod = d.rodillo && d.calle ? 'rodillo o calle' : d.rodillo ? 'rodillo' : d.calle ? 'calle' : '';
+  return `${nombre}: ${t}${mod ? ', ' + mod : ''}`;
+}).join('\n');
 // Guarda los 7 días (crea o actualiza por cliente + día). Devuelve el error, si hay.
 ATL.dispoGuardar = async (clienteId, filas) => {
   const { error } = await sbClient.from('fichas_disponibilidad')

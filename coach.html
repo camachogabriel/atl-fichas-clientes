@@ -518,6 +518,11 @@
       <h2 class="colapsable" data-target="dispo-wrap"><span class="h2-izq"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Disponibilidad</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></h2>
       <div id="dispo-wrap" style="display:none">
       <div id="d-dispo"></div>
+      <div id="d-dispo-resumen-zona" style="display:none;margin-top:12px">
+        <div class="k" style="font-size:11.5px;color:var(--gris-claro);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Resumen</div>
+        <div id="d-dispo-resumen" style="white-space:pre-wrap;font-size:14px;background:var(--fondo);border-radius:10px;padding:10px 12px"></div>
+        <button class="btn linea" id="d-dispo-copiar" style="margin-top:8px">📋 Copiar resumen</button>
+      </div>
       <button class="btn linea" id="d-dispo-editar" style="margin-top:10px">✏️ Editar disponibilidad</button>
       <div id="d-dispo-edit-acc" style="display:none;margin-top:12px">
         <div class="error" id="d-dispo-err"></div>
@@ -3053,14 +3058,21 @@ async function cargarQuicesSeguimiento() {
 // ===== Editar disponibilidad del cliente =====
 let dispoDetalleCache = [];
 function pintarDispoDetalle() {
-  $('d-dispo').innerHTML = dispoDetalleCache.map(d =>
-    `<div class="item"><span class="tit">${ATL.DIAS[d.dia - 1]}</span>` +
-    (d.descanso ? '<span class="pill rojo">Descanso</span>' : `<span class="pill verde">${esc(d.tiempo || '—')}</span>`) + '</div>'
-  ).join('') || '<p class="sub">Sin registros.</p>';
+  $('d-dispo').innerHTML = ATL.dispoLista(dispoDetalleCache) || '<p class="sub">Sin registros.</p>';
+  const resumen = ATL.dispoResumen(dispoDetalleCache);
+  $('d-dispo-resumen-zona').style.display = resumen ? 'block' : 'none';
+  $('d-dispo-resumen').textContent = resumen;
   $('d-dispo-editar').style.display = 'block';
   $('d-dispo-edit-acc').style.display = 'none';
 }
+$('d-dispo-copiar').onclick = async () => {
+  const txt = $('d-dispo-resumen').textContent;
+  try { await navigator.clipboard.writeText(txt); $('d-dispo-copiar').textContent = '✅ Copiado'; }
+  catch (_) { prompt('Copia el resumen:', txt); }
+  setTimeout(() => { $('d-dispo-copiar').textContent = '📋 Copiar resumen'; }, 2000);
+};
 $('d-dispo-editar').onclick = () => {
+  $('d-dispo-resumen-zona').style.display = 'none';
   ATL.dispoEditar($('d-dispo'), dispoDetalleCache);
   $('d-dispo-editar').style.display = 'none';
   $('d-dispo-edit-acc').style.display = 'block';

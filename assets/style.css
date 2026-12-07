@@ -67,6 +67,11 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--verde); bor
 .dia-fila .desc-btn { flex-shrink: 0; width: 44px; height: 44px; border-radius: 10px; border: 1.5px solid var(--borde); background: #fff; font-size: 16px; font-weight: 800; color: var(--gris-claro); cursor: pointer; }
 .dia-fila.descanso .desc-btn { border-color: var(--rojo); color: var(--rojo); background: var(--rojo-suave); }
 .dia-fila.descanso input { opacity: .35; pointer-events: none; }
+.dia-fila.editando, .dia-fila:has(.mods) { flex-wrap: wrap; }
+.dia-fila .mods { display: flex; gap: 8px; flex-basis: 100%; padding-left: 96px; }
+.dia-fila .mod { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--borde); background: #fff; font-size: 13px; color: var(--gris); cursor: pointer; }
+.dia-fila .mod.on { border-color: var(--verde); background: var(--verde-suave); color: #2c6e46; font-weight: 700; }
+.dia-fila.descanso .mods { opacity: .35; pointer-events: none; }
 /* Foto */
 .foto-zona { text-align: center; }
 .foto-prev { width: 132px; height: 132px; border-radius: 50%; object-fit: cover; border: 3px solid var(--verde); display: none; margin: 0 auto 10px; }
