@@ -2415,6 +2415,76 @@ const pdfTextoAbajo = (paginas, regex) => conLabel(paginas, regex, (items, lab) 
   return cand.length ? cand[0].s : null;
 });
 
+// ----- Formato nuevo: "Reporte de evaluación · Ciclismo" (texto por líneas) -----
+function pdfLineas(paginas) {
+  const out = [];
+  for (const items of paginas) {
+    const ord = [...items].sort((a, b) => (b.y - a.y) || (a.x - b.x));
+    let cur = null;
+    for (const it of ord) {
+      if (cur && Math.abs(cur.y - it.y) < 3) cur.t.push(it.s);
+      else { cur = { y: it.y, t: [it.s] }; out.push(cur); }
+    }
+  }
+  return out.map(l => l.t.join(' ').replace(/\s+/g, ' ').trim());
+}
+const esReporteNuevo = (paginas) => paginas.flat().some(it => /Reporte de evaluaci[óo]n/i.test(it.s));
+function parsearReporteNuevo(paginas) {
+  const L = pdfLineas(paginas);
+  const num = (s) => Number(String(s).replace(',', '.'));
+  const r = { zonas: {} };
+  const rangoOk = (v, a, b) => v >= a && v <= b ? v : null;
+  // Encabezado: "04/12/2026 · 44 años · 78 kg"
+  for (const l of L) {
+    const m = l.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s*·\s*\d+\s*a[ñn]os\s*·\s*(\d+(?:[.,]\d+)?)\s*kg/i);
+    if (m) { r.fecha = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; r.peso = rangoOk(num(m[4]), 30, 200); break; }
+  }
+  // Limitaciones (misma línea)
+  for (const l of L) {
+    const m = l.match(/Limitaci[óo]n principal:\s*(.+?)\s*(?:·|\|)\s*Limitaci[óo]n secundaria:\s*(.+)$/i);
+    if (m) { r.lim1 = m[1].trim(); r.lim2 = m[2].trim(); break; }
+  }
+  // Umbrales: "Umbral aeróbico 130 ppm · 175 W"
+  for (const l of L) {
+    let m = l.match(/^Umbral aer[óo]bico\s+(\d+)\s*ppm\s*·\s*(\d+(?:[.,]\d+)?)\s*W/i);
+    if (m && r.pua == null) { r.pua = rangoOk(+m[1], 60, 220); r.poa = rangoOk(num(m[2]), 40, 700); }
+    m = l.match(/^Umbral anaer[óo]bico\s+(\d+)\s*ppm\s*·\s*(\d+(?:[.,]\d+)?)\s*W/i);
+    if (m && r.puan == null) { r.puan = rangoOk(+m[1], 60, 230); r.poan = rangoOk(num(m[2]), 40, 700); }
+  }
+  // FTP: primera potencia en la línea que sigue a las tarjetas "FTP PAM VO2max ..."
+  const iK = L.findIndex(l => /^FTP\b.*\bPAM\b/.test(l));
+  if (iK >= 0 && L[iK + 1]) { const m = L[iK + 1].match(/^(\d+(?:[.,]\d+)?)\s*W\b/); if (m) r.ftp = rangoOk(num(m[1]), 40, 600); }
+  // Zonas: se guarda el límite inferior (igual que el reporte anterior); MAX = FC máxima
+  // La etiqueta de zona puede quedar al inicio o al final de la línea según el PDF
+  for (const k of ['z0', 'z1', 'z2', 'z3', 'z4', 'z5']) {
+    const et = new RegExp('^' + k + '\\b|\\b' + k + '$', 'i');
+    for (const l of L) {
+      if (!et.test(l)) continue;
+      const m = l.match(/(\d+)\s*[–-]\s*\d+\s*ppm/);
+      if (m) { r.zonas[k] = rangoOk(+m[1], 40, 230); break; }
+    }
+  }
+  for (const l of L) {
+    if (!/^MAX\b|\bMAX$/.test(l)) continue;
+    const m = l.match(/(\d+)\s*ppm/);
+    if (m) { r.zonas.max = rangoOk(+m[1], 100, 230); r.pmax = r.zonas.max; break; }
+  }
+  if (r.pmax == null) { // respaldo: tarjeta "FC máxima 162 ppm"
+    const l = L.find(x => /^\d+\s*W\b.*\d+\s*ppm$/.test(x));
+    const m = l && l.match(/(\d+)\s*ppm$/); if (m) r.pmax = rangoOk(+m[1], 100, 230);
+  }
+  // Recuperación cardiaca: línea "25% 47% 92 ppm" bajo "Minuto 1 / Minuto 2"
+  const iR = L.findIndex(l => /Minuto 1\b.*Minuto 2\b/i.test(l));
+  if (iR >= 0) {
+    for (let i = iR + 1; i < Math.min(iR + 5, L.length); i++) {
+      const m = L[i].match(/^(\d{1,3})\s*%\s+(\d{1,3})\s*%/);
+      if (m) { r.rec1 = +m[1]; r.rec2 = +m[2]; break; }
+    }
+  }
+  r.unidad = 'W';
+  return r;
+}
+
 async function cargarDesdePDF() {
   const okd = $('pr-pdf-ok'), errd = $('pr-pdf-err');
   okd.style.display = 'none'; errd.style.display = 'none';
@@ -2426,6 +2496,22 @@ async function cargarDesdePDF() {
     const setV = (id, v) => { if (v !== null && v !== undefined) document.getElementById(id).value = v; };
     let llenos = 0;
     const cuenta = (v) => { if (v !== null && v !== undefined) llenos++; return v; };
+
+    if (esReporteNuevo(pgs)) {
+      const n = parsearReporteNuevo(pgs);
+      setV('pr-fecha', cuenta(n.fecha));
+      setV('pr-pua', cuenta(n.pua)); setV('pr-puan', cuenta(n.puan));
+      setV('pr-poa', cuenta(n.poa)); setV('pr-poan', cuenta(n.poan));
+      document.getElementById('pr-unidad').value = n.unidad;
+      setV('pr-pmax', cuenta(n.pmax)); setV('pr-ftp', cuenta(n.ftp)); setV('pr-peso', cuenta(n.peso));
+      for (const k of ['z0', 'z1', 'z2', 'z3', 'z4', 'z5']) setV('pr-' + k, cuenta(n.zonas[k]));
+      setV('pr-zmax', cuenta(n.zonas.max));
+      setV('pr-rec1', cuenta(n.rec1)); setV('pr-rec2', cuenta(n.rec2));
+      setV('pr-lim1', cuenta(n.lim1)); setV('pr-lim2', cuenta(n.lim2));
+      okd.textContent = `📄 Reporte nuevo detectado: ${llenos} campos cargados desde el PDF. Revisa y corrige lo que haga falta antes de guardar.`;
+      okd.style.display = 'block';
+      return;
+    }
 
     // fecha (dd-mm-yyyy o d/m/yyyy en la portada)
     const fItem = pgs.flat().find(it => /\b\d{1,2}[-\/]\d{1,2}[-\/]\d{4}\b/.test(it.s) && !/Nac/i.test(it.s));
